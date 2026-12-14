@@ -10,6 +10,7 @@
     # This host has its own unencrypted disk layout.
     ./hardware-configuration.nix
     ../../shared/aws-lc-workaround.nix
+    ../../shared/nix-caches.nix
     ../../shared/strata-server.nix
   ];
 

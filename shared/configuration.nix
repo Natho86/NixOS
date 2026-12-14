@@ -10,6 +10,7 @@
 {
   imports = [
     ./aws-lc-workaround.nix
+    ./nix-caches.nix
     ./wireguard.nix
   ];
 
