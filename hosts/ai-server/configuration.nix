@@ -9,10 +9,10 @@
   imports = [
     # This host has its own unencrypted disk layout.
     ./hardware-configuration.nix
-    ../../shared/ai-server.nix
+    ../../shared/strata-server.nix
   ];
 
-  my.aiServer.enable = true;
+  my.strataServer.enable = true;
 
   system.stateVersion = "25.11";
 
@@ -170,7 +170,7 @@
   hardware.nvidia = {
     modesetting.enable = true;
 
-    # Keep the GPU initialized for the headless llama.cpp inference service.
+    # Keep the GPU initialized for the headless Strata inference service.
     nvidiaPersistenced = true;
 
     # For RTX 3080, use the proprietary NVIDIA kernel module.
@@ -193,11 +193,8 @@
       3003 # immich ML
     ];
 
-    # Allow the sermon-transcribe container's bridged traffic from Unraid.
-    extraCommands = ''
-      iptables -w -A nixos-fw -i enp37s0f1 -s 192.168.50.4/32 \
-        -p tcp --dport ${toString config.services.llama-cpp.settings.port} -j nixos-fw-accept
-    '';
+    # Allow authenticated Strata API access from the physical LAN.
+    interfaces.enp37s0f1.allowedTCPPorts = [ config.my.strataServer.port ];
 
     trustedInterfaces = [ config.services.tailscale.interfaceName ];
   };
