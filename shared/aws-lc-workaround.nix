@@ -22,6 +22,19 @@
 
       pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
         (pythonFinal: pythonPrev: {
+          chromadb = pythonPrev.chromadb.overrideAttrs (old: {
+            nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [
+              prev.pkg-config
+            ];
+            buildInputs = (old.buildInputs or [ ]) ++ [
+              prev.jemalloc
+              prev.sqlite
+            ];
+            preBuild = (old.preBuild or "") + ''
+              export JEMALLOC_OVERRIDE=${prev.jemalloc}/lib/libjemalloc.so
+            '';
+          });
+
           primp = pythonPrev.primp.overrideAttrs (old: {
             env = (old.env or { }) // {
               AWS_LC_SYS_USE_SYSTEM = "0";

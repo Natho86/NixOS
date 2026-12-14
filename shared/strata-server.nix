@@ -8,6 +8,35 @@
 let
   cfg = config.my.strataServer;
   secretsDir = "/var/lib/strata-secrets";
+  openWebuiStrataConfig = pkgs.writeShellScript "open-webui-strata-config" ''
+    database=/var/lib/open-webui/data/webui.db
+
+    if [ ! -f "$database" ]; then
+      exit 0
+    fi
+
+    config_table=$(${pkgs.sqlite}/bin/sqlite3 "$database" \
+      "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'config';")
+    if [ "$config_table" != 1 ]; then
+      exit 0
+    fi
+
+    updated_at=$(${pkgs.coreutils}/bin/date +%s)
+    ${pkgs.sqlite}/bin/sqlite3 "$database" <<SQL
+    INSERT INTO config (key, value, updated_at)
+      VALUES ('openai.enable', 'true', $updated_at)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+    INSERT INTO config (key, value, updated_at)
+      VALUES ('openai.api_base_urls', json_array('http://127.0.0.1:${toString cfg.port}/v1'), $updated_at)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+    INSERT INTO config (key, value, updated_at)
+      VALUES ('openai.api_keys', json_array('$OPENAI_API_KEY'), $updated_at)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+    INSERT INTO config (key, value, updated_at)
+      VALUES ('ollama.enable', 'false', $updated_at)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+    SQL
+  '';
 in
 {
   options.my.strataServer = {
@@ -106,6 +135,13 @@ in
       ];
     };
 
+    # Open WebUI persists provider settings in its database, so values from a
+    # previous llama.cpp deployment otherwise override the environment. Update
+    # only the Strata connection fields while the database is offline.
+    systemd.services.open-webui.serviceConfig.ExecStartPre = lib.mkAfter [
+      openWebuiStrataConfig
+    ];
+
     # Tailscale clients can use the authenticated Strata endpoint directly.
     networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
       cfg.port
@@ -119,7 +155,10 @@ in
       environmentFile = "${secretsDir}/open-webui.env";
 
       environment = {
+        ENABLE_OLLAMA_API = "False";
+        ENABLE_OPENAI_API = "True";
         OPENAI_API_BASE_URL = "http://127.0.0.1:${toString cfg.port}/v1";
+        OPENAI_API_BASE_URLS = "http://127.0.0.1:${toString cfg.port}/v1";
         WEBUI_AUTH = "True";
         ANONYMIZED_TELEMETRY = "False";
         DO_NOT_TRACK = "True";
