@@ -56,7 +56,7 @@ in
       containers.strata = {
         # GHCR does not publish per-release CUDA tags. Pin the current
         # latest-cuda13 manifest so image updates remain deliberate.
-        image = "ghcr.io/niko1221/strata@sha256:a6a07436053436eda13ee8b6905b149ba6e466eb68a8a3180ee4f3238198cb8e";
+        image = "ghcr.io/niko1221/strata@sha256:1b6c3a92b298cbb8a5dc1fcbb60c0b949262795d7f2b6ef622c7d2d7e7c582a5";
         autoStart = true;
         volumes = [ "/var/lib/strata:/data" ];
         environmentFiles = [ "${secretsDir}/strata.env" ];
