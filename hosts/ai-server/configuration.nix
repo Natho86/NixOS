@@ -209,6 +209,7 @@
       PermitRootLogin = "no";
     };
   };
+  programs.nix-ld.enable = true;
 
   # Zsh configuration
   programs.zsh = {
