@@ -23,6 +23,85 @@ let
         'Window.SetBackgroundBottomColor(0.16, 0.25, 0.44);' \
         'Window.SetBackgroundBottomColor(0.002, 0.008, 0.004);'
   '';
+
+  strataUrl = "http://ai-server.taildbe21.ts.net:8081";
+  strataModel = "qwen4-35b-a3b-compact";
+  strataSelection = "strata/${strataModel}";
+  strataContext = 131072;
+  strataOutput = 8192;
+  omp = pkgs.stdenvNoCC.mkDerivation rec {
+    pname = "oh-my-pi";
+    version = "19.7.0";
+    src = pkgs.fetchurl {
+      url = "https://github.com/can1357/oh-my-pi/releases/download/v${version}/omp-linux-x64";
+      hash = "sha256-EFmJWDIR3dsTqcVsDmcfOA4z8Vq39+SgQlDn6qRBohY=";
+    };
+    dontUnpack = true;
+    dontStrip = true;
+    nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+    buildInputs = [ pkgs.stdenv.cc.cc.lib ];
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 "$src" "$out/bin/omp"
+      runHook postInstall
+    '';
+  };
+
+  strataProvider = {
+    baseUrl = "${strataUrl}/v1";
+    api = "openai-completions";
+    models = [
+      {
+        id = strataModel;
+        contextWindow = strataContext;
+        maxTokens = strataOutput;
+      }
+    ];
+  };
+
+  strataOpenCode = pkgs.writeText "opencode-strata.json" (
+    builtins.toJSON {
+      model = strataSelection;
+      small_model = strataSelection;
+      providers.strata = {
+        name = "Strata";
+        package = "@opencode/ai/providers/openai-compatible";
+        settings = {
+          baseURL = "${strataUrl}/v1";
+          apiKey = "{env:STRATA_API_KEY}";
+        };
+        models.${strataModel} = {
+          name = strataModel;
+          limit = {
+            context = strataContext;
+            output = strataOutput;
+          };
+        };
+      };
+    }
+  );
+
+  strataCommand =
+    name: command: setup: args:
+    lib.hiPrio (
+      pkgs.writeShellScriptBin name ''
+        case "''${1-}" in
+          --version|-V|--help|-h) exec ${command} "$@" ;;
+        esac
+
+        key_file="''${XDG_CONFIG_HOME:-$HOME/.config}/strata/api-key"
+        if [[ -z "''${STRATA_API_KEY:-}" && -r "$key_file" ]]; then
+          STRATA_API_KEY="$(< "$key_file")"
+        fi
+        if [[ -z "''${STRATA_API_KEY:-}" ]]; then
+          printf 'Strata requires STRATA_API_KEY or a key in %s\n' "$key_file" >&2
+          exit 1
+        fi
+        export STRATA_API_KEY
+        ${setup}
+        exec ${command} ${lib.escapeShellArgs args} "$@"
+      ''
+    );
 in
 {
   # Import hardware configuration
@@ -36,7 +115,10 @@ in
     theme = "hackerman";
     themePackages = [ hackermanTheme ];
   };
-  boot.kernelParams = [ "quiet" "splash" ];
+  boot.kernelParams = [
+    "quiet"
+    "splash"
+  ];
 
   # Hostname
   networking.hostName = "redpill-x1-yoga";
@@ -45,6 +127,85 @@ in
   # GNOME follows nixpkgs-unstable because this flake tracks that channel.
   services.desktopManager.gnome.enable = true;
   services.desktopManager.plasma6.enable = true;
+
+  home-manager.users.nath = {
+    xdg.configFile."gnome-mimeapps.list".text = ''
+      [Default Applications]
+      text/plain=org.gnome.TextEditor.desktop;
+    '';
+
+    home.packages = [
+      pkgs.powershell
+      (strataCommand "claude" "${pkgs.claude-code}/bin/claude"
+        ''
+          unset ANTHROPIC_API_KEY
+          export ANTHROPIC_AUTH_TOKEN="$STRATA_API_KEY"
+          export ANTHROPIC_BASE_URL=${lib.escapeShellArg strataUrl}
+          export ANTHROPIC_DEFAULT_HAIKU_MODEL=${lib.escapeShellArg strataModel}
+          export ANTHROPIC_DEFAULT_SONNET_MODEL=${lib.escapeShellArg strataModel}
+          export ANTHROPIC_DEFAULT_OPUS_MODEL=${lib.escapeShellArg strataModel}
+          export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+          export CLAUDE_CODE_MAX_CONTEXT_TOKENS=${toString strataContext}
+          export CLAUDE_CODE_MAX_OUTPUT_TOKENS=${toString strataOutput}
+        ''
+        [
+          "--model"
+          strataModel
+        ]
+      )
+      (strataCommand "codex-strata" "${pkgs.codex}/bin/codex" "" [
+        "-c"
+        "model_provider=\"strata\""
+        "-c"
+        "model=\"${strataModel}\""
+        "-c"
+        "model_context_window=${toString strataContext}"
+        "-c"
+        "model_reasoning_effort=\"none\""
+        "-c"
+        "model_providers.strata.name=\"Strata\""
+        "-c"
+        "model_providers.strata.base_url=\"${strataUrl}/v1\""
+        "-c"
+        "model_providers.strata.env_key=\"STRATA_API_KEY\""
+        "-c"
+        "model_providers.strata.wire_api=\"responses\""
+      ])
+      (strataCommand "pi" "${pkgs.pi-coding-agent}/bin/pi"
+        ''
+          case "''${1-}" in
+            install|remove|uninstall|update|list|config|auth|mcp)
+              exec ${pkgs.pi-coding-agent}/bin/pi "$@" ;;
+          esac
+        ''
+        [
+          "--provider"
+          "strata"
+          "--model"
+          strataModel
+        ]
+      )
+      (strataCommand "opencode" "${pkgs.opencode}/bin/opencode" ''
+        export OPENCODE_CONFIG=${lib.escapeShellArg (toString strataOpenCode)}
+      '' [ ])
+      (strataCommand "omp" "${omp}/bin/omp" "" [
+        "--model"
+        strataSelection
+      ])
+    ];
+
+    home.file.".pi/agent/models.json".text = builtins.toJSON {
+      providers.strata = strataProvider // {
+        apiKey = "$STRATA_API_KEY";
+      };
+    };
+    # JSON is valid YAML and keeps the model definition shared with Pi.
+    home.file.".omp/agent/models.yml".text = builtins.toJSON {
+      providers.strata = strataProvider // {
+        apiKey = "STRATA_API_KEY";
+      };
+    };
+  };
 
   # GNOME's lock screen expects the display-manager session registration that
   # GDM provides. ReGreet/greetd can launch GNOME, but the resulting session
