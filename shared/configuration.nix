@@ -105,12 +105,12 @@
   };
 
   fileSystems."/home/nath/Documents" = {
-    device = "//unraid.taildbe21.ts.net/Documents/nath";
+    device = "//192.168.50.4/Documents/nath";
     fsType = "cifs";
     options =
       let
-        # Avoid blocking boot/login when Tailscale or Unraid is unavailable.
-        automount_opts = "x-systemd.automount,noauto,x-systemd.idle-timeout=60,x-systemd.device-timeout=5s,x-systemd.mount-timeout=5s,x-systemd.requires=tailscaled.service,x-systemd.after=tailscaled.service,vers=3.1.1";
+        # Avoid blocking boot/login when Unraid is unavailable.
+        automount_opts = "x-systemd.automount,noauto,x-systemd.idle-timeout=60,x-systemd.device-timeout=5s,x-systemd.mount-timeout=5s,vers=3.1.1";
 
       in
       [
