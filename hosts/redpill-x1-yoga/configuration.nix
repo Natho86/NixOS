@@ -136,23 +136,7 @@ in
 
     home.packages = [
       pkgs.powershell
-      (strataCommand "claude" "${pkgs.claude-code}/bin/claude"
-        ''
-          unset ANTHROPIC_API_KEY
-          export ANTHROPIC_AUTH_TOKEN="$STRATA_API_KEY"
-          export ANTHROPIC_BASE_URL=${lib.escapeShellArg strataUrl}
-          export ANTHROPIC_DEFAULT_HAIKU_MODEL=${lib.escapeShellArg strataModel}
-          export ANTHROPIC_DEFAULT_SONNET_MODEL=${lib.escapeShellArg strataModel}
-          export ANTHROPIC_DEFAULT_OPUS_MODEL=${lib.escapeShellArg strataModel}
-          export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
-          export CLAUDE_CODE_MAX_CONTEXT_TOKENS=${toString strataContext}
-          export CLAUDE_CODE_MAX_OUTPUT_TOKENS=${toString strataOutput}
-        ''
-        [
-          "--model"
-          strataModel
-        ]
-      )
+
       (strataCommand "codex-strata" "${pkgs.codex}/bin/codex" "" [
         "-c"
         "model_provider=\"strata\""
